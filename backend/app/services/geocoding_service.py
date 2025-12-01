@@ -6,12 +6,12 @@ class GeocodingService:
         self.base_url = "https://geocoding-api.open-meteo.com/v1/search"
     
     async def get_coordinates(self, city: str) -> Tuple[float, float, str]:
-        async with httpx.AsyncClient(timeout=30.0) as client:  # Aumentar timeout
+        async with httpx.AsyncClient(timeout=30.0) as client:
             params = {
                 "name": city,
                 "count": 1,
                 "language": "pt",
-                "format": "json"
+                "format": "json",
             }
             
             try:

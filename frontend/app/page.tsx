@@ -14,17 +14,17 @@ export default function Home() {
   const [state, setState] = useState<AppState>('idle');
   const [error, setError] = useState<string>('');
 
-  const fetchWeather = async (city: string) => {
+  const fetchWeather = async (city: string, state?: string) => {
     setState('loading');
     setError('');
-    
+
     try {
       const response = await fetch('http://localhost:8000/weather', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ city }),
+        body: JSON.stringify({ city, state }),
       });
 
       if (!response.ok) {

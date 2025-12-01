@@ -1,32 +1,38 @@
-version: '3.8'
-
 services:
-  backend:
-    build: ./backend
+  redis:
+    image: redis:alpine
     ports:
-      - "8000:8000"
-    environment:
-      - REDIS_HOST=redis
-    depends_on:
-      - redis
+      - "6379:6379"
     networks:
       - cana-network
 
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+    networks:
+      - cana-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
     ports:
       - "3000:3000"
     environment:
       - BACKEND_URL=http://backend:8000
     depends_on:
-      - backend
-    networks:
-      - cana-network
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
+      backend:
+        condition: service_healthy
     networks:
       - cana-network
 

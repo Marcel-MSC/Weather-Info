@@ -2,8 +2,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .models.weather_models import WeatherRequest, WeatherResponse, ErrorResponse
 from .services.geocoding_service import GeocodingService
-from .services.weather_service import WeatherService
-import time
+from .services.weather_facade_service import WeatherFacadeService
+from .cache.redis_cache import RedisCache
+from .config import config  # Importar a instância de configuração
 from typing import Optional, Dict
 import asyncio
 
@@ -13,40 +14,21 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Configurar CORS para desenvolvimento
+# Configurar CORS para desenvolvimento e produção
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "http://frontend:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# Configurar cache Redis
+cache = RedisCache(host=config.REDIS_HOST)
+
+# Instanciar serviços e a facade
 geocoding_service = GeocodingService()
-weather_service = WeatherService()
-
-# Cache simples em memória (substitui Redis)
-class MemoryCache:
-    def __init__(self):
-        self._cache: Dict[str, dict] = {}
-        self._timestamps: Dict[str, float] = {}
-    
-    def get(self, key: str) -> Optional[dict]:
-        if key in self._cache:
-            # Verificar se o cache expirou (15 minutos)
-            if time.time() - self._timestamps[key] < 900:  # 900 segundos = 15 minutos
-                return self._cache[key]
-            else:
-                # Remover item expirado
-                del self._cache[key]
-                del self._timestamps[key]
-        return None
-    
-    def set(self, key: str, value: dict) -> None:
-        self._cache[key] = value
-        self._timestamps[key] = time.time()
-
-cache = MemoryCache()
+weather_facade_service = WeatherFacadeService(geocoding_service, cache)
 
 @app.get("/")
 async def root():
@@ -55,24 +37,7 @@ async def root():
 @app.post("/weather", response_model=WeatherResponse, responses={400: {"model": ErrorResponse}, 500: {"model": ErrorResponse}})
 async def get_weather(request: WeatherRequest):
     try:
-        # Verificar cache em memória
-        cache_key = f"weather:{request.city.lower().strip()}"
-        cached_data = cache.get(cache_key)
-        if cached_data:
-            print(f"Cache hit para: {request.city}")
-            return WeatherResponse(**cached_data)
-        
-        print(f"Buscando dados para: {request.city}")
-        
-        # Obter coordenadas
-        latitude, longitude, city_name = await geocoding_service.get_coordinates(request.city)
-        
-        # Obter dados do tempo
-        weather_data = await weather_service.get_weather_data(latitude, longitude, city_name)
-        
-        # Cache em memória
-        cache.set(cache_key, weather_data.dict())
-        
+        weather_data = await weather_facade_service.get_weather(request)
         return weather_data
     
     except ValueError as e:
